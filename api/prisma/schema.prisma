@@ -24,6 +24,7 @@ model User {
   reactions     Reaction[]
   comments      Comment[]
   stories       Story[]
+  storyViews    StoryView[]
   sentMessages  Message[] @relation("SentMessages")
   receivedMsgs  Message[] @relation("ReceivedMessages")
   notifications Notification[] @relation("UserNotifications")
@@ -99,10 +100,24 @@ model Story {
   expiresAt DateTime
   createdAt DateTime @default(now())
 
-  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  views  StoryView[]
 
   @@index([authorId])
   @@index([expiresAt])
+}
+
+model StoryView {
+  id        String   @id @default(cuid())
+  storyId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  story Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, userId])
+  @@index([storyId])
 }
 
 model Message {

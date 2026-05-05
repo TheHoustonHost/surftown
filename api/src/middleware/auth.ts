@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
 export interface AuthRequest extends Request {
@@ -18,5 +18,15 @@ export function authMiddleware(req: AuthRequest, res: Response, next: NextFuncti
     next();
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+}
+
+export function parseToken(authHeader: string | undefined): string | null {
+  if (!authHeader?.startsWith('Bearer ')) return null;
+  try {
+    const payload = jwt.verify(authHeader.slice(7), process.env.JWT_SECRET!) as { userId: string };
+    return payload.userId;
+  } catch {
+    return null;
   }
 }

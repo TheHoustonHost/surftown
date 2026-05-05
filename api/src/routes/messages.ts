@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../index.js';
 import { AuthRequest } from '../middleware/auth.js';
+import { emitMessage } from '../lib/socket.js';
 
 const router = Router();
 
@@ -38,7 +39,7 @@ router.get('/conversations', async (req: AuthRequest, res) => {
   );
 
   res.json(chats.sort((a, b) =>
-    (b.lastMessage?.createdAt?.toISOString() || '').localeCompare(a.lastMessage?.createdAt?.toISOString() || '') || 0
+    (b.lastMessage?.createdAt?.toISOString() || '').localeCompare(a.lastMessage?.createdAt?.toISOString() || '')
   ));
 });
 
@@ -88,6 +89,10 @@ router.post('/', async (req: AuthRequest, res) => {
   await prisma.notification.create({
     data: { userId: receiverId, type: 'message', actorId: req.userId! },
   });
+
+  // Emit via Socket.io for real-time delivery
+  const io = req.app.get('io');
+  emitMessage(io, receiverId, message);
 
   res.status(201).json(message);
 });

@@ -11,6 +11,7 @@ import storyRoutes from './routes/stories.js';
 import messageRoutes from './routes/messages.js';
 import notificationRoutes from './routes/notifications.js';
 import { authMiddleware } from './middleware/auth.js';
+import { apiLimit, authLimit } from './middleware/rateLimit.js';
 import { setupSocket } from './lib/socket.js';
 import dotenv from 'dotenv';
 
@@ -32,8 +33,11 @@ app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:3000', cred
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Apply rate limiting globally after CORS but before routes
+app.use(apiLimit);
+
 // Public routes
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', authLimit, authRoutes);
 app.use('/api/users', userRoutes);
 
 // Protected routes

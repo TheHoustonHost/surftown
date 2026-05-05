@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../index.js';
 import { z } from 'zod';
+import { parseToken } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -89,36 +90,27 @@ router.post('/login', async (req, res) => {
   }
 });
 
-router.get('/me', async (req, res) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-  try {
-    const token = authHeader.slice(7);
-    const payload = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string };
-    const user = await prisma.user.findUnique({
-      where: { id: payload.userId },
-      select: { id: true, email: true, username: true, displayName: true, avatarUrl: true, bio: true, status: true },
-    });
+router.get('/me', (req, res) => {
+  const userId = parseToken(req.headers.authorization);
+  if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+  prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, username: true, displayName: true, avatarUrl: true, bio: true, status: true },
+  }).then((user: { id: string; email: string; username: string; displayName: string; avatarUrl: string | null; bio: string | null; status: string } | null) => {
     if (!user) return res.status(404).json({ error: 'User not found' });
     res.json(user);
-  } catch {
-    res.status(401).json({ error: 'Invalid token' });
-  }
+  }).catch(() => res.status(401).json({ error: 'Invalid token' }));
 });
 
-router.post('/logout', async (req, res) => {
-  const authHeader = req.headers.authorization;
-  if (authHeader?.startsWith('Bearer ')) {
-    try {
-      const token = authHeader.slice(7);
-      const payload = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string };
-      await prisma.user.update({
-        where: { id: payload.userId },
-        data: { status: 'offline' },
-      });
-    } catch { /* ignore */ }
+router.post('/logout', (req, res) => {
+  const userId = parseToken(req.headers.authorization);
+  if (userId) {
+    // Fire-and-forget status update
+    prisma.user.update({
+      where: { id: userId },
+      data: { status: 'offline' },
+    }).catch(() => {});
   }
   res.json({ ok: true });
 });

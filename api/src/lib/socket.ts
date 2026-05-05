@@ -10,7 +10,7 @@ const connectedUsers = new Map<string, ConnectedUser>();
 
 export function setupSocket(io: SocketIOServer) {
   io.use((socket, next) => {
-    const token = socket.handshake.auth.token;
+    const token = socket.handshake.auth.token as string | undefined;
     if (!token) return next(new Error('Authentication error'));
     try {
       const payload = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string };
@@ -22,22 +22,11 @@ export function setupSocket(io: SocketIOServer) {
   });
 
   io.on('connection', (socket) => {
-    const userId = (socket as any).userId;
+    const userId = (socket as any).userId as string;
     connectedUsers.set(userId, { socketId: socket.id, userId });
 
-    // Broadcast online status
-    io.emit('user:online', { userId });
-
-    // Handle direct messages
-    socket.on('message:send', (data: { receiverId: string; content: string }) => {
-      const receiver = connectedUsers.get(data.receiverId);
-      if (receiver) {
-        io.to(receiver.socketId).emit('message:new', {
-          senderId: userId,
-          content: data.content,
-        });
-      }
-    });
+    // Broadcast online status to all connected clients
+    io.emit('presence:online', { userId });
 
     // Handle typing indicator
     socket.on('typing:start', (data: { receiverId: string }) => {
@@ -56,16 +45,26 @@ export function setupSocket(io: SocketIOServer) {
 
     socket.on('disconnect', () => {
       connectedUsers.delete(userId);
-      io.emit('user:offline', { userId });
+      io.emit('presence:offline', { userId });
     });
   });
 }
 
-export function emitNotification(io: SocketIOServer, userId: string, notification: any) {
+// Get online user IDs
+export function getOnlineUserIds(): string[] {
+  return Array.from(connectedUsers.keys());
+}
+
+// Emit to a specific user (for real-time messages from REST routes)
+export function emitToUser(io: SocketIOServer, userId: string, event: string, data: any) {
   const user = connectedUsers.get(userId);
   if (user) {
-    io.to(user.socketId).emit('notification:new', notification);
+    io.to(user.socketId).emit(event, data);
   }
+}
+
+export function emitNotification(io: SocketIOServer, userId: string, notification: any) {
+  emitToUser(io, userId, 'notification:new', notification);
 }
 
 export function emitNewPost(io: SocketIOServer, post: any) {
@@ -74,4 +73,8 @@ export function emitNewPost(io: SocketIOServer, post: any) {
 
 export function emitNewStory(io: SocketIOServer, story: any) {
   io.emit('story:new', story);
+}
+
+export function emitMessage(io: SocketIOServer, receiverId: string, message: any) {
+  emitToUser(io, receiverId, 'message:new', message);
 }
