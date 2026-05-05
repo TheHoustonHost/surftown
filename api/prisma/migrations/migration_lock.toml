@@ -1,0 +1,2 @@
+# This is your Prisma migration file, it should not be edited manually
+provider = "postgresql"
